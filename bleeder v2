@@ -1,0 +1,352 @@
+-- [[ Load Message ]] --
+local scriptname = "BLEEDER LOCK"
+local ver = "v2.0"
+
+print(scriptname .. " " .. ver .. " loaded successfully")
+print("made by Zeezy#7203 and ron") -- Added Ron here
+
+local notifSound = Instance.new("Sound", workspace)
+notifSound.PlaybackSpeed = 1.5
+notifSound.Volume = 0.15
+notifSound.SoundId = "rbxassetid://170765130"
+notifSound.PlayOnRemove = true
+notifSound:Destroy()
+
+game:GetService("StarterGui"):SetCore("SendNotification", {
+    Title = "BLEEDER LOCK",
+    Text = "Bleeder Lock loaded successfully!",
+    Icon = "rbxassetid://1446893322", -- Blood Splatter Icon
+    Duration = 5,
+    Button1 = "Okay"
+})
+
+-- [[ BLEEDER LOCK: TOGGLE MODE, NO TEAM CHECK & TRIGGERBOT ]] --
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TeleportService = game:GetService("TeleportService")
+local TweenService = game:GetService("TweenService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+-- [[ SETTINGS ]] --
+local Settings = {
+    Aimlock = false,
+    Triggerbot = false,
+    WallCheck = true,
+    ESP_Names = false,
+    ESP_Highlights = false,
+    HitboxExtenderEnabled = false,
+    HitboxSize = 5,
+    ShowFOV = false,
+    FOVRadius = 100,
+    AimPart = "Head",
+    Smoothness = 0.4,
+    AimKey = Enum.KeyCode.Q, 
+    MenuKey = Enum.KeyCode.RightShift,
+    BhopEnabled = false
+}
+
+local LockedTarget = nil
+local Highlights = {}
+local NameTags = {}
+local Minimized = false
+local ListeningForKey = false
+local IsShooting = false
+
+-- [[ FOV CIRCLE ]] --
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 2
+FOVCircle.Color = Color3.fromRGB(180, 0, 0)
+FOVCircle.Transparency = 1
+FOVCircle.Visible = false
+
+-- [[ BHOP / AUTO-SLIDE LOGIC ]] --
+local lastJumping = false
+RunService.Heartbeat:Connect(function()
+    if not Settings.BhopEnabled then return end
+    local character = LocalPlayer.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        local isJumping = (humanoid:GetState() == Enum.HumanoidStateType.Jumping or humanoid:GetState() == Enum.HumanoidStateType.Freefall)
+        if lastJumping and not isJumping then
+            task.wait(0.02)
+            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.C, false, game)
+            task.wait(0.05)
+            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.C, false, game)
+        end
+        lastJumping = isJumping
+    end
+end)
+
+-- [[ TRIGGERBOT (TEAM CHECK REMOVED) ]] --
+RunService.Heartbeat:Connect(function()
+    if not Settings.Triggerbot then return end
+    
+    local target = Mouse.Target
+    if target and target.Parent then
+        local char = target.Parent:IsA("Model") and target.Parent or target.Parent.Parent
+        local player = Players:GetPlayerFromCharacter(char)
+        
+        if player and player ~= LocalPlayer and char:FindFirstChild("Humanoid") then
+            if not IsShooting then
+                IsShooting = true
+                VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+                task.wait(0.05)
+                VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+                IsShooting = false
+            end
+        end
+    end
+end)
+
+-- [[ HITBOX LOGIC ]] --
+local hitboxToggle = false
+local HitboxKey = Enum.KeyCode.G
+UserInputService.InputBegan:Connect(function(k, g)
+    if g then return end
+    if k.KeyCode == HitboxKey and Settings.HitboxExtenderEnabled then
+        hitboxToggle = not hitboxToggle
+        for _, v in next, Players:GetPlayers() do
+            if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild('Head') then
+                local Head = v.Character.Head
+                local Mesh = Head:FindFirstChildOfClass("SpecialMesh")
+                if hitboxToggle then
+                    Head.Size = Vector3.new(Settings.HitboxSize, Settings.HitboxSize, Settings.HitboxSize)
+                    Head.Transparency = 0.5
+                    Head.CanCollide = false
+                    if Mesh then Mesh.MeshType = Enum.MeshType.Sphere Mesh.Scale = Vector3.new(Settings.HitboxSize, Settings.HitboxSize, Settings.HitboxSize) end
+                else
+                    Head.Size = Vector3.new(2, 1, 1)
+                    Head.Transparency = 0
+                    if Mesh then Mesh.MeshType = Enum.MeshType.Head Mesh.Scale = Vector3.new(1.25, 1.25, 1.25) end
+                end
+            end
+        end
+    end
+end)
+
+-- [[ GUI CONSTRUCTION ]] --
+local ScreenGui = Instance.new("ScreenGui", game:GetService("CoreGui"))
+local Main = Instance.new("Frame", ScreenGui)
+local TopBar = Instance.new("Frame", Main)
+local Title = Instance.new("TextLabel", TopBar)
+local MinBtn = Instance.new("TextButton", TopBar)
+local Content = Instance.new("ScrollingFrame", Main)
+local UIList = Instance.new("UIListLayout", Content)
+
+Main.Name = "BleederLock"
+Main.Size = UDim2.new(0, 260, 0, 420)
+Main.Position = UDim2.new(0.5, -130, 0.5, -210)
+Main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Main.BorderSizePixel = 0
+Main.ClipsDescendants = true
+
+TopBar.Size = UDim2.new(1, 0, 0, 40)
+TopBar.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
+TopBar.BorderSizePixel = 0
+
+Title.Size = UDim2.new(1, -50, 1, 0)
+Title.Position = UDim2.new(0, 15, 0, 0)
+Title.Text = "BLEEDER LOCK"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.Font = Enum.Font.Code
+Title.TextSize = 22 
+Title.TextXAlignment = Enum.TextXAlignment.Left
+
+MinBtn.Size = UDim2.new(0, 40, 0, 40)
+MinBtn.Position = UDim2.new(1, -40, 0, 0)
+MinBtn.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
+MinBtn.BorderSizePixel = 0
+MinBtn.Text = "—"
+MinBtn.TextColor3 = Color3.new(1, 1, 1)
+MinBtn.Font = Enum.Font.SourceSansBold
+MinBtn.TextSize = 26
+
+Content.Size = UDim2.new(1, 0, 1, -40)
+Content.Position = UDim2.new(0, 0, 0, 40)
+Content.BackgroundTransparency = 1
+Content.CanvasSize = UDim2.new(0, 0, 2.7, 0) 
+Content.ScrollBarThickness = 4
+UIList.Padding = UDim.new(0, 12)
+UIList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+-- [[ UI HELPERS ]] --
+local function CreateSlider(parent, text, min, max, default, callback)
+    local Frame = Instance.new("Frame", parent)
+    Frame.Size = UDim2.new(0, 230, 0, 50); Frame.BackgroundTransparency = 1
+    local Label = Instance.new("TextLabel", Frame)
+    Label.Size = UDim2.new(1, 0, 0, 20); Label.Text = text .. ": " .. default; Label.TextColor3 = Color3.new(1, 1, 1); Label.BackgroundTransparency = 1; Label.Font = Enum.Font.SourceSansBold; Label.TextSize = 16
+    local SliderBG = Instance.new("Frame", Frame)
+    SliderBG.Size = UDim2.new(1, 0, 0, 6); SliderBG.Position = UDim2.new(0, 0, 0, 30); SliderBG.BackgroundColor3 = Color3.fromRGB(45, 45, 45); SliderBG.BorderSizePixel = 0
+    local SliderFill = Instance.new("Frame", SliderBG)
+    SliderFill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0); SliderFill.BackgroundColor3 = Color3.fromRGB(180, 0, 0); SliderFill.BorderSizePixel = 0
+    local SliderKnob = Instance.new("Frame", SliderFill)
+    SliderKnob.Size = UDim2.new(0, 14, 0, 14); SliderKnob.Position = UDim2.new(1, 0, 0.5, 0); SliderKnob.AnchorPoint = Vector2.new(0.5, 0.5); SliderKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255); SliderKnob.BorderSizePixel = 0
+    Instance.new("UICorner", SliderKnob).CornerRadius = UDim.new(1, 0)
+
+    local function update(input)
+        local pos = math.clamp((input.Position.X - SliderBG.AbsolutePosition.X) / SliderBG.AbsoluteSize.X, 0, 1)
+        SliderFill.Size = UDim2.new(pos, 0, 1, 0)
+        local val = math.floor(min + (pos * (max - min)))
+        Label.Text = text .. ": " .. val
+        callback(val)
+    end
+    local dragging = false
+    SliderBG.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true update(i) end end)
+    UserInputService.InputChanged:Connect(function(i) if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then update(i) end end)
+    UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
+end
+
+local function CreateToggle(parent, text, callback)
+    local Frame = Instance.new("Frame", parent)
+    Frame.Size = UDim2.new(0, 230, 0, 35); Frame.BackgroundTransparency = 1
+    local Label = Instance.new("TextLabel", Frame)
+    Label.Size = UDim2.new(0.7, 0, 1, 0); Label.Text = text; Label.TextColor3 = Color3.new(1, 1, 1); Label.TextXAlignment = Enum.TextXAlignment.Left; Label.BackgroundTransparency = 1; Label.Font = Enum.Font.SourceSansBold; Label.TextSize = 20
+    local Box = Instance.new("TextButton", Frame)
+    Box.Size = UDim2.new(0, 26, 0, 26); Box.Position = UDim2.new(1, -30, 0.5, -13); Box.BackgroundColor3 = Color3.fromRGB(40, 40, 40); Box.Text = ""; Box.BorderSizePixel = 0
+    local state = false
+    Box.MouseButton1Click:Connect(function()
+        state = not state
+        Box.BackgroundColor3 = state and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(40, 40, 40)
+        callback(state)
+    end)
+end
+
+local function CreateButton(parent, text, callback)
+    local Btn = Instance.new("TextButton", parent)
+    Btn.Size = UDim2.new(0, 230, 0, 45); Btn.BackgroundColor3 = Color3.fromRGB(45, 45, 45); Btn.Text = text; Btn.TextColor3 = Color3.new(1, 1, 1); Btn.Font = Enum.Font.SourceSansBold; Btn.TextSize = 20; Btn.BorderSizePixel = 0
+    Btn.MouseButton1Click:Connect(callback)
+    return Btn
+end
+
+-- [[ SETUP MENU ]] --
+CreateToggle(Content, "Enable Aimlock", function(v) Settings.Aimlock = v end)
+CreateToggle(Content, "Auto-Shoot (Triggerbot)", function(v) Settings.Triggerbot = v end)
+
+local KeybindBtn = CreateButton(Content, "Aim Key: " .. (Settings.AimKey.Name or tostring(Settings.AimKey)), function() ListeningForKey = true end)
+RunService.Heartbeat:Connect(function()
+    if ListeningForKey then
+        KeybindBtn.Text = "Press any key..."
+        KeybindBtn.BackgroundColor3 = Color3.fromRGB(80, 0, 0)
+    else
+        KeybindBtn.Text = "Aim Key: " .. (Settings.AimKey.Name or tostring(Settings.AimKey))
+        KeybindBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+    end
+end)
+
+CreateToggle(Content, "Wall Check", function(v) Settings.WallCheck = v end)
+CreateToggle(Content, "Show FOV Circle", function(v) Settings.ShowFOV = v end)
+CreateSlider(Content, "FOV Radius", 50, 500, Settings.FOVRadius, function(v) Settings.FOVRadius = v end)
+
+local Sep1 = Instance.new("Frame", Content); Sep1.Size = UDim2.new(0.9, 0, 0, 1); Sep1.BackgroundColor3 = Color3.fromRGB(60, 0, 0)
+CreateToggle(Content, "Bhop (Auto-Slide)", function(v) Settings.BhopEnabled = v end)
+CreateToggle(Content, "Show Names", function(v) Settings.ESP_Names = v end)
+CreateToggle(Content, "Show Highlights", function(v) Settings.ESP_Highlights = v end)
+
+local Sep2 = Instance.new("Frame", Content); Sep2.Size = UDim2.new(0.9, 0, 0, 1); Sep2.BackgroundColor3 = Color3.fromRGB(60, 0, 0)
+CreateToggle(Content, "Hitbox Extender (G)", function(v) Settings.HitboxExtenderEnabled = v end)
+CreateSlider(Content, "Hitbox Size", 2, 20, Settings.HitboxSize, function(v) Settings.HitboxSize = v end)
+
+local Sep3 = Instance.new("Frame", Content); Sep3.Size = UDim2.new(0.9, 0, 0, 1); Sep3.BackgroundColor3 = Color3.fromRGB(60, 0, 0)
+CreateButton(Content, "Rejoin Game", function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
+
+-- [[ MAIN LOOP ]] --
+local function ManageESP(player)
+    local char = player.Character
+    if not char then return end
+    if Settings.ESP_Highlights then
+        if not Highlights[player] or Highlights[player].Parent == nil then
+            local h = Instance.new("Highlight", ScreenGui)
+            h.FillColor = Color3.fromRGB(200, 0, 0)
+            Highlights[player] = h
+        end
+        Highlights[player].Adornee = char
+        Highlights[player].Enabled = true
+    elseif Highlights[player] then Highlights[player].Enabled = false end
+
+    if Settings.ESP_Names then
+        local head = char:FindFirstChild("Head")
+        if head then
+            if not NameTags[player] or NameTags[player].Parent == nil then
+                local b = Instance.new("BillboardGui", ScreenGui)
+                b.AlwaysOnTop = true; b.Size = UDim2.new(0, 120, 0, 60)
+                local l = Instance.new("TextLabel", b)
+                l.Size = UDim2.new(1, 0, 1, 0); l.BackgroundTransparency = 1; l.TextColor3 = Color3.new(1, 1, 1); l.Font = Enum.Font.SourceSansBold; l.Text = player.Name; l.TextSize = 20
+                NameTags[player] = b
+            end
+            NameTags[player].Adornee = head
+            NameTags[player].Enabled = true
+        end
+    elseif NameTags[player] then NameTags[player].Enabled = false end
+end
+
+RunService.RenderStepped:Connect(function()
+    FOVCircle.Visible = Settings.ShowFOV
+    FOVCircle.Radius = Settings.FOVRadius
+    FOVCircle.Position = UserInputService:GetMouseLocation()
+    
+    if Settings.Aimlock and LockedTarget and LockedTarget.Character and LockedTarget.Character:FindFirstChild(Settings.AimPart) then
+        local part = LockedTarget.Character[Settings.AimPart]
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, part.Position), Settings.Smoothness)
+    end
+    for _, p in pairs(Players:GetPlayers()) do if p ~= LocalPlayer then ManageESP(p) end end
+end)
+
+-- [[ AIMLOCK LOGIC (TEAM CHECK REMOVED) ]] --
+local function GetClosestPlayer()
+    local closest, dist = nil, math.huge
+    local mouse = UserInputService:GetMouseLocation()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild(Settings.AimPart) then
+            local part = p.Character[Settings.AimPart]
+            local pos, vis = Camera:WorldToViewportPoint(part.Position)
+            if vis then
+                local mDist = (Vector2.new(pos.X, pos.Y) - mouse).Magnitude
+                if mDist < dist and mDist <= Settings.FOVRadius then
+                    closest = p; dist = mDist 
+                end
+            end
+        end
+    end
+    return closest
+end
+
+UserInputService.InputBegan:Connect(function(i, g)
+    if g and not ListeningForKey then return end
+    
+    if ListeningForKey then
+        if i.UserInputType == Enum.UserInputType.Keyboard then
+            Settings.AimKey = i.KeyCode
+            ListeningForKey = false
+        elseif i.UserInputType == Enum.UserInputType.MouseButton2 then
+            Settings.AimKey = Enum.UserInputType.MouseButton2
+            ListeningForKey = false
+        end
+        return
+    end
+
+    if (i.KeyCode == Settings.AimKey) or (i.UserInputType == Settings.AimKey) then 
+        if LockedTarget then
+            LockedTarget = nil
+        else
+            LockedTarget = GetClosestPlayer()
+        end
+    end
+    
+    if i.KeyCode == Settings.MenuKey then Main.Visible = not Main.Visible end
+end)
+
+-- Dragging & Minimize Logic
+local d, ds, sp; TopBar.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then d = true ds = i.Position sp = Main.Position end end)
+UserInputService.InputChanged:Connect(function(i) if d and i.UserInputType == Enum.UserInputType.MouseMovement then local del = i.Position - ds Main.Position = UDim2.new(sp.X.Scale, sp.X.Offset + del.X, sp.Y.Scale, sp.Y.Offset + del.Y) end end)
+UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then d = false end end)
+MinBtn.MouseButton1Click:Connect(function()
+    Minimized = not Minimized
+    local targetSize = Minimized and UDim2.new(0, 260, 0, 40) or UDim2.new(0, 260, 0, 420)
+    TweenService:Create(Main, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Size = targetSize}):Play()
+    Content.Visible = not Minimized
+    MinBtn.Text = Minimized and "+" or "—"
+end)
